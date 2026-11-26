@@ -84,6 +84,7 @@ struct ModelOutput {
 // =====================================================================
 void setup() {
     initHardware();
+    setup_wireless_comms();
 }
 
 void loop() {
@@ -96,7 +97,7 @@ void loop() {
     }
 
     // 3. Extract features and run neural network inference (every 400 ms)
-    float features[6];
+    float features[8];
     extractFeatures(features);
     ModelOutput preds = predict_fall(features);
 

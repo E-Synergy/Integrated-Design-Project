@@ -24,14 +24,14 @@ def extract_features_from_file(file_path, assigned_label, window_samples=100, st
         df = pd.read_csv(file_path)
     except FileNotFoundError:
         print(f"Error: The file '{file_path}' was not found.")
-        return np.empty((0, 6)), np.empty((0,))
+        return np.empty((0, 8)), np.empty((0,))
 
-    features = ["Axial_x", "Axial_y", "Axial_z", "Acc_Magnitude", "Jerk_Magnitude"]
+    features = ["Axial_x", "Axial_y", "Axial_z", "Acc_Magnitude", "Jerk_Magnitude", "Force"]
     for col in features:
         if col in df.columns:
             df[col] = pd.to_numeric(df[col], errors="coerce")
         else:
-            return np.empty((0, 6)), np.empty((0,))
+            return np.empty((0, 8)), np.empty((0,))
     df = df.dropna(subset=features).reset_index(drop=True)
     
     windows_features, labels = [], []
@@ -39,6 +39,7 @@ def extract_features_from_file(file_path, assigned_label, window_samples=100, st
     while idx <= len(df) - window_samples:
         window_df = df.iloc[idx : idx + window_samples]
         
+        #MPU6050 Features
         max_acc = window_df["Acc_Magnitude"].max()
         min_acc = window_df["Acc_Magnitude"].min()
         std_acc = window_df["Acc_Magnitude"].std()
@@ -46,7 +47,11 @@ def extract_features_from_file(file_path, assigned_label, window_samples=100, st
         stillness_std = window_df["Acc_Magnitude"].iloc[-25:].std()
         max_y_tilt = window_df["Axial_y"].max() - window_df["Axial_y"].min()
         
-        windows_features.append([max_acc, min_acc, std_acc, max_jerk, stillness_std, max_y_tilt])
+        #FSR402 Features
+        tail_mean_force = window_df["Force"].iloc[-25:].mean()
+        force_drop = window_df["Force"].max() - tail_mean_force
+
+        windows_features.append([max_acc, min_acc, std_acc, max_jerk, stillness_std, max_y_tilt, tail_mean_force, force_drop])
         labels.append(assigned_label)
         idx += stride_samples
             
@@ -56,7 +61,7 @@ def extract_from_folder(folder_path, assigned_label):
     file_list = sorted(glob.glob(os.path.join(folder_path, "*.csv")))
     if not file_list:
         print(f"Warning: No .csv files found in '{folder_path}'")
-        return np.empty((0, 6)), np.empty((0,))
+        return np.empty((0, 8)), np.empty((0,))
 
     print(f"Loading Class {assigned_label} from '{folder_path}' ({len(file_list)} files found)...")
     X_list, y_list = [], []
@@ -67,7 +72,7 @@ def extract_from_folder(folder_path, assigned_label):
             y_list.append(y_sub)
             
     if not X_list:
-        return np.empty((0, 6)), np.empty((0,))
+        return np.empty((0, 8)), np.empty((0,))
     return np.vstack(X_list), np.concatenate(y_list)
 
 # =====================================================================
@@ -175,7 +180,7 @@ const float BIAS_L2[OUTPUT_DIM] = {{{b2_str}}};
 # =====================================================================
 GENE_SPACE = {
     'units_l1': [8, 12, 16],
-    'units_l2': [0, 4, 8],      # 0 skips second hidden layer
+    'units_l2': [0],      # 0 skips second hidden layer
     'lr': [0.003, 0.005, 0.01],
     'dropout': [0.1, 0.2, 0.3]
 }
@@ -203,7 +208,7 @@ def evaluate_nas_individual(chrom, X, y, skf, class_weights):
         X_tr = scaler.fit_transform(X[train_idx])
         X_va = scaler.transform(X[val_idx])
 
-        layers = [tf.keras.layers.Input(shape=(6,)), Dense(params['units_l1'], activation="relu")]
+        layers = [tf.keras.layers.Input(shape=(X.shape[1],)), Dense(params['units_l1'], activation="relu")]
         if params['dropout'] > 0:
             layers.append(Dropout(params['dropout']))
         if params['units_l2'] > 0:
@@ -327,7 +332,7 @@ if len(X_normal) > 0 and len(X_falls) > 0 and len(X_still) > 0:
         X_val = scaler.transform(X_val_raw)
 
         layers = [
-            tf.keras.layers.Input(shape=(6,)),
+            tf.keras.layers.Input(shape=(8,)),
             Dense(best_hparams['units_l1'], activation="relu")
         ]
         if best_hparams['dropout'] > 0:
@@ -384,7 +389,7 @@ if len(X_normal) > 0 and len(X_falls) > 0 and len(X_still) > 0:
     X_full_scaled = final_scaler.fit_transform(X)
 
     prod_layers = [
-        tf.keras.layers.Input(shape=(6,)),
+        tf.keras.layers.Input(shape=(X.shape[1],)),
         Dense(best_hparams['units_l1'], activation="relu")
     ]
     if best_hparams['dropout'] > 0:

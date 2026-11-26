@@ -4,12 +4,11 @@ import time
 import pandas as pd
 import matplotlib.pyplot as plt
 
-arduino_port = "COM8"
+arduino_port = "COM7"
 baud_rate = 115200
-filename = "data.csv"
-headers = ["Date", "Time", "Accel_X", "Accel_Y", "Accel_Z", "Acc_Magnitude", "Jerk_Magnitude", "Axial_x", "Axial_y", "Axial_z"]
+filename = "s_3.csv"
+headers = ["Date", "Time", "Accel_X", "Accel_Y", "Accel_Z", "Acc_Magnitude", "Jerk_Magnitude", "Axial_x", "Axial_y", "Axial_z", "Force"]
 memory_dict = {}
-
 
 def process_sensor_data(ser, writer, file, count):
     if ser.in_waiting > 0:
@@ -27,7 +26,7 @@ def process_sensor_data(ser, writer, file, count):
 
             writer.writerow(data_list)
             file.flush() # Force save to disk
-
+    
             row_dict = {"Date": current_date, "Time": current_time}
             sensor_headers = headers[2:]
             # keep sensor readings as floats, date/time as settings
@@ -102,7 +101,7 @@ def write(ser, file):
 
     try:
         count = 0
-        max_data_points = 2000
+        max_data_points = 300
         while True and count < max_data_points:
             is_successful = process_sensor_data(ser, writer, file, count)
             if(is_successful):

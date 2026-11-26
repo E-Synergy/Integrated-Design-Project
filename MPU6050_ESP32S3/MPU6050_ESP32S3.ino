@@ -2,11 +2,17 @@
 #include <Adafruit_Sensor.h>
 #include <Wire.h>
 
-#define SDA 8
-#define SCL 9
+#define SDA 1
+#define SCL 2
+#define FSR_PIN 6
 
 const long BAUD_RATE = 115200;
 Adafruit_MPU6050 mpu;
+
+// FSR402 Circuit & ADC Constants (3.3V supply, 10k pull-down, 12-bit ESP32 ADC)
+const float VCC = 3.3;
+const float R_PULLDOWN = 10000.0; // 10k ohm resistor
+const float ADC_MAX = 4095.0;     // Change to 1023.0 if using a 10-bit board
 
 // Timing parameters for a stable 50Hz (20ms) polling window
 unsigned long lastTime = 0;
@@ -17,6 +23,10 @@ const float GRAVITY_MS2 = SENSORS_GRAVITY_STANDARD; // ~9.80665 m/s^2
 float prevAcc[3] = {0.0, 0.0, 0.0};
 float currentAcc[3];
 float axialJerk[3];  
+
+// Global variable to hold latest FSR reading
+int fsrRaw = 0;
+float fsrVoltage = 0.0;
 
 // Convert m/s^2 array elements to milli-G (mg) values
 void convertToMg(const float raw_ms2[3], float out_mg[3]) {
@@ -65,15 +75,29 @@ void mpu_settings() {
   Serial.printf("Bandwidth: %d\n", Bandwidth);
 }
 
-void jerk_calculation() {
-  // Non-blocking execution loop locked to exactly 20ms windows
+// Initialize FSR402 analog input pin
+void fsr_init() {
+  pinMode(FSR_PIN, INPUT);
+  analogReadResolution(12); // Ensures 0-4095 resolution on ESP32
+  Serial.printf("FSR402 Initialised on GPIO %d.\n", FSR_PIN);
+}
+
+// Read FSR402 raw ADC value and convert to voltage
+void read_fsr() {
+  fsrRaw = analogRead(FSR_PIN);
+  fsrVoltage = (fsrRaw / ADC_MAX) * VCC;
+}
+
+void sensor_loop() {
+  // Non-blocking execution loop locked to exactly 20ms windows (50Hz)
   if (millis() - lastTime >= sampleInterval) {
     float dt = (float)(millis() - lastTime) / 1000.0; // Dynamic dt delta
     lastTime = millis();
 
-    // 1. Fetch single fresh sensor event
+    // 1. Fetch single fresh MPU6050 event & read FSR402
     sensors_event_t a, g, temp;
     mpu.getEvent(&a, &g, &temp); 
+    read_fsr();
     
     // 2. Wrap the dynamic variables into a temporary raw local array
     float raw[3] = {a.acceleration.x, a.acceleration.y, a.acceleration.z};
@@ -92,12 +116,11 @@ void jerk_calculation() {
     Serial.print(currentAcc[1]);   Serial.print(","); // Y-axis mg
     Serial.print(currentAcc[2]);   Serial.print(","); // Z-axis mg
     Serial.print(accMagnitude);    Serial.print(","); // Total Acceleration Magnitude
-    Serial.print(jerkMagnitude);   Serial.print(",");  // True Resultant Jerk Magnitude
-    
-    // Optional directional jerk output lines if your model requires them:
-    Serial.print(axialJerk[0]); Serial.print(",");
-    Serial.print(axialJerk[1]); Serial.print(",");
-    Serial.println(axialJerk[2]);
+    Serial.print(jerkMagnitude);   Serial.print(","); // True Resultant Jerk Magnitude
+    Serial.print(axialJerk[0]);    Serial.print(","); // X-axis Jerk
+    Serial.print(axialJerk[1]);    Serial.print(","); // Y-axis Jerk
+    Serial.print(axialJerk[2]);    Serial.print(","); // Z-axis Jerk
+    Serial.println(fsrRaw);           // FSR Raw ADC (0 when unpressed)
 
     // 7. Advance array states to historical registers for the next step iteration
     shift_memory(prevAcc, currentAcc);
@@ -108,7 +131,7 @@ void setup() {
   Serial.begin(BAUD_RATE);
   while (!Serial) { delay(10); }
 
-  Serial.println("Adafruit MPU6050 Fall Detection Framework");
+  Serial.println("Adafruit MPU6050 + FSR402 Fall Detection Framework");
   Wire.begin(SDA, SCL);
 
   while (!mpu.begin()) {
@@ -118,6 +141,7 @@ void setup() {
   Serial.println("MPU6050 Initialised Successfully.");
   
   mpu_settings();
+  fsr_init();
 
   // Priming the historical array data with standard gravity to avoid a fake startup spike
   sensors_event_t a, g, temp;
@@ -129,5 +153,5 @@ void setup() {
 }
 
 void loop() {
-  jerk_calculation(); // Let the internal 20ms block smoothly pacing execution
+  sensor_loop(); // Runs both MPU6050 and FSR402 synchronously at 50Hz
 }

@@ -22,26 +22,3 @@ void initHardware() {
     LOG_PRINTLN("MPU6050 Initialized at 50Hz.");
     LOG_PRINTLN("Filling circular buffer (100 samples required)...");
 }
-
-bool readPhysicalResetButton() {
-    bool reading = digitalRead(RESET_BUTTON_PIN);
-    unsigned long now = millis();
-
-    if (reading != lastButtonReading) {
-        lastButtonChangeTime = now;
-        lastButtonReading = reading;
-    }
-
-    if (now - lastButtonChangeTime >= BUTTON_DEBOUNCE_MS) {
-        if (reading != stableButtonState) {
-            stableButtonState = reading;
-
-            // INPUT_PULLUP: LOW means pressed.
-            if (stableButtonState == LOW) {
-                return true;
-            }
-        }
-    }
-
-    return false;
-}

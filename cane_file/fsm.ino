@@ -2,26 +2,7 @@
 // LEAKY BUCKET, FINITE STATE MACHINE & ALARM ACTIONS
 // =====================================================================
 
-void triggerAlarmActions() {
-    LOG_PRINTLN("\n>>> [ALARM ACTIVE] Emergency Fall Triggered! <<<\n");
-    // Place future BLE notification, MQTT payload, or buzzer pin logic here
-}
 
-// Integration point for your authenticated MQTT/BLE handler.
-bool consumeAuthorizedRemoteReset() {
-    // TODO: Connect to your authenticated remote-command handler.
-    return false;
-}
-
-void handleResetInputs() {
-    bool physicalResetPressed = readPhysicalResetButton();
-    bool remoteResetRequested = consumeAuthorizedRemoteReset();
-
-    if (currentState == STATE_ALARM &&
-        (physicalResetPressed || remoteResetRequested)) {
-        resetFromAlarm();
-    }
-}
 
 void clearFallConfirmation() {
     leakyBucket = 0;
@@ -29,27 +10,6 @@ void clearFallConfirmation() {
     stillnessAccumulatedMs = 0;
     lastStillnessUpdate = 0;
     previousStillConfidence = false;
-}
-
-void enterAlarm() {
-    currentState = STATE_ALARM;
-
-    if (!alarmActionTriggered) {
-        alarmActionTriggered = true;
-        triggerAlarmActions();
-    }
-}
-
-void resetFromAlarm() {
-    if (currentState != STATE_ALARM) {
-        return;
-    }   //defensive programming
-
-    alarmActionTriggered = false;
-    clearFallConfirmation();
-    currentState = STATE_WALKING_MONITOR;
-
-    LOG_PRINTLN("-----> Alarm reset. Returning to monitoring.");
 }
 
 void updateLeakyBucket(const ModelOutput& preds) {
@@ -163,7 +123,7 @@ void runFallFSM(const ModelOutput& preds) {
 
                 if (stillnessAccumulatedMs >= STILLNESS_REQUIRED_MS) {
                     LOG_PRINTLN("\n-----> Sustained stillness confirmed. ALARM!");
-                    enterAlarm();
+                    currentState = STATE_ALARM;
                 }
             } else {
                 previousStillConfidence = false;
@@ -176,8 +136,10 @@ void runFallFSM(const ModelOutput& preds) {
         // STATE 4: Alarm latched
         // ----------------------------------------------
         case STATE_ALARM:
-            // enterAlarm() triggers alarm actions only once.
-            // Wait for physical or authorized remote reset.
+            if (!alarmActionTriggered) {
+                alarmActionTriggered = true;
+                triggerNotificationsfromAlarm();
+            }
             break;
     }
 }
