@@ -29,16 +29,16 @@ void updateLeakyBucket(const ModelOutput& preds) {
 }
 
 void printInferenceDiagnostics(const ModelOutput& preds) {
-    LOG_PRINTF(
-        "[INFERENCE] P[Normal: %.2f | Fall: %.2f | Still: %.2f] "
-        "| Bucket: %d/%d | State: %d\n",
-        preds.p_normal,
-        preds.p_fall,
-        preds.p_still,
-        leakyBucket,
-        BUCKET_CAPACITY,
-        currentState
-    );
+    // LOG_PRINTF(
+    //     "[INFERENCE] P[Normal: %.2f | Fall: %.2f | Still: %.2f] "
+    //     "| Bucket: %d/%d | State: %d\n",
+    //     preds.p_normal,
+    //     preds.p_fall,
+    //     preds.p_still,
+    //     leakyBucket,
+    //     BUCKET_CAPACITY,
+    //     currentState
+    // );
 }
 
 void runFallFSM(const ModelOutput& preds) {

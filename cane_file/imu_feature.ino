@@ -4,6 +4,7 @@
 
 // Returns true only when a full 2-second window is ready AND
 // a 10-sample (200 ms) stride has completed.
+// a 10-sample (200 ms) stride has completed.
 bool sampleAndBufferIMU() {
     unsigned long now = millis();
     if (now - lastSampleTime < SAMPLE_INTERVAL_MS) {
@@ -66,7 +67,7 @@ bool sampleAndBufferIMU() {
         return false;
     }
 
-    // Trigger inference once every 20 new samples (400 ms)
+    // Trigger inference once every 10 new samples (200 ms)
     strideCounter++;
     if (strideCounter < STRIDE_SAMPLES) {
         return false;
@@ -109,7 +110,7 @@ void extractFeatures(float features_out[6]) {
     }
     float std_acc = sqrtf(var_acc / (WINDOW_SAMPLES - 1));
 
-    // Tail end 15 samples (~500ms) for stillness_std & tail_mean_force
+    // Tail end 25 samples (~500ms) for stillness_std & tail_mean_force
     float sum_tail = 0.0f;
     for (int i = WINDOW_SAMPLES - 15; i < WINDOW_SAMPLES; i++) {
         int idx = (bufferHead + i) % WINDOW_SAMPLES;
