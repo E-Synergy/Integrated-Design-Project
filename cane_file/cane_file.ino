@@ -14,8 +14,8 @@ const int FSR_PIN = 6;
 // --- TIMING & BUFFER CONSTANTS ---
 const long BAUD_RATE = 115200;
 const unsigned long SAMPLE_INTERVAL_MS = 20; // 50 Hz sampling
-const int WINDOW_SAMPLES = 100;              // 100 samples = 2.0s context
-const int STRIDE_SAMPLES = 20;               // 20 samples = evaluate every 400ms
+const int WINDOW_SAMPLES = 40;              // 40 samples = 0.8s context
+const int STRIDE_SAMPLES = 10;               // 10 samples = evaluate every 200ms
 
 // --- ROLLING BUFFER STRUCTURE ---
 struct IMUSample {

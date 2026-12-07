@@ -3,7 +3,7 @@
 // =====================================================================
 
 // Returns true only when a full 2-second window is ready AND
-// a 20-sample (400 ms) stride has completed.
+// a 10-sample (200 ms) stride has completed.
 bool sampleAndBufferIMU() {
     unsigned long now = millis();
     if (now - lastSampleTime < SAMPLE_INTERVAL_MS) {
@@ -56,7 +56,7 @@ bool sampleAndBufferIMU() {
     if (totalSamplesCollected < WINDOW_SAMPLES) {
         totalSamplesCollected++;
 
-        if (totalSamplesCollected % 20 == 0) {
+        if (totalSamplesCollected % 10 == 0) {
             LOG_PRINTF(
                 "[Buffer Warmup] %d/%d samples cached\n",
                 totalSamplesCollected,
@@ -114,7 +114,6 @@ void extractFeatures(float features_out[6]) {
     for (int i = WINDOW_SAMPLES - 15; i < WINDOW_SAMPLES; i++) {
         int idx = (bufferHead + i) % WINDOW_SAMPLES;
         sum_tail += ringBuffer[idx].acc_mag;
-        sum_tail_force += ringBuffer[idx].force;
     }
     float mean_tail = sum_tail / 15.0f;
     float var_tail = 0.0f;
@@ -125,9 +124,6 @@ void extractFeatures(float features_out[6]) {
     }
     float stillness_std = sqrtf(var_tail / 14.0f);
     float max_y_tilt = max_ay - min_ay;
-
-    float tail_mean_force = sum_tail_force / 15.0f;
-    float force_drop = max_force - tail_mean_force;
 
     features_out[0] = max_acc;
     features_out[1] = min_acc;
