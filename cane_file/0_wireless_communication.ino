@@ -39,7 +39,7 @@ void setup_wireless_comms() {
 
     Serial.print("Connecting to Wi-Fi");
     unsigned long wifiStart = millis();
-    while (WiFi.status() != WL_CONNECTED && millis() - wifiStart < 15000UL) {
+    while (WiFi.status() != WL_CONNECTED && millis() - wifiStart < 150000UL) {
         delay(500);
         Serial.print(".");
     }

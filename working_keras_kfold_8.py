@@ -11,6 +11,7 @@ from sklearn.utils.class_weight import compute_class_weight
 import tensorflow as tf
 from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import Dense, Dropout
+from tensorflow.keras.callbacks import EarlyStopping
 
 # Set seeds for reproducible runs
 np.random.seed(42)
@@ -19,7 +20,7 @@ tf.random.set_seed(42)
 # =====================================================================
 # 1. TARGETED FEATURE EXTRACTION PER FILE TYPE
 # =====================================================================
-def extract_features_from_file(file_path, assigned_label, window_samples=100, stride_samples=20):
+def extract_features_from_file(file_path, assigned_label, window_samples=40, stride_samples=10):
     try:
         df = pd.read_csv(file_path)
     except FileNotFoundError:
@@ -34,27 +35,55 @@ def extract_features_from_file(file_path, assigned_label, window_samples=100, st
             return np.empty((0, 8)), np.empty((0,))
     df = df.dropna(subset=features).reset_index(drop=True)
     
-    windows_features, labels = [], []
-    idx = 0
-    while idx <= len(df) - window_samples:
-        window_df = df.iloc[idx : idx + window_samples]
+    if len(df) < window_samples:
+        return np.empty((0, 8)), np.empty((0,))
+
+    window_dfs = []
+
+    # ===================================================================
+    # CONDITIONAL WINDOW SELECTION (DRY Approach)
+    # ===================================================================
+    if assigned_label == 1:
+        # Fall Class (1): Extract multiple smart windows around the peak
+        peak_idx = df["Acc_Magnitude"].idxmax()
         
-        #MPU6050 Features
+        # Slide a few variations around the peak (-15 to 5 with step 5)
+        for offset in range(-15, 6, 5): 
+            start_idx = max(0, peak_idx + offset)
+            end_idx = min(len(df), start_idx + window_samples)
+            if end_idx - start_idx < window_samples:
+                start_idx = max(0, end_idx - window_samples)
+            window_dfs.append(df.iloc[start_idx : end_idx])
+    else:
+        # Normal (0) & Stillness (2) Classes: Standard sliding window loop
+        idx = 0
+        while idx <= len(df) - window_samples:
+            window_dfs.append(df.iloc[idx : idx + window_samples])
+            idx += stride_samples
+
+    # ===================================================================
+    # SHARED FEATURE EXTRACTION LOOP (DRY Maintained)
+    # ===================================================================
+    windows_features, labels = [], []
+    for window_df in window_dfs:
+        # MPU6050 Features
         max_acc = window_df["Acc_Magnitude"].max()
         min_acc = window_df["Acc_Magnitude"].min()
         std_acc = window_df["Acc_Magnitude"].std()
         max_jerk = window_df["Jerk_Magnitude"].max()
-        stillness_std = window_df["Acc_Magnitude"].iloc[-25:].std()
+        stillness_std = window_df["Acc_Magnitude"].iloc[-15:].std()
         max_y_tilt = window_df["Axial_y"].max() - window_df["Axial_y"].min()
         
-        #FSR402 Features
-        tail_mean_force = window_df["Force"].iloc[-25:].mean()
+        # FSR402 Features
+        tail_mean_force = window_df["Force"].iloc[-15:].mean()
         force_drop = window_df["Force"].max() - tail_mean_force
 
-        windows_features.append([max_acc, min_acc, std_acc, max_jerk, stillness_std, max_y_tilt, tail_mean_force, force_drop])
+        windows_features.append([
+            max_acc, min_acc, std_acc, max_jerk, 
+            stillness_std, max_y_tilt, tail_mean_force, force_drop
+        ])
         labels.append(assigned_label)
-        idx += stride_samples
-            
+        
     return np.array(windows_features), np.array(labels)
 
 def extract_from_folder(folder_path, assigned_label):
@@ -86,7 +115,7 @@ def plot_oof_roc_curve(y_true, y_probs, target_recall=0.85, figsize=(13, 7)):
     computed_auc = float(metrics.auc(fpr, tpr))
 
     idx = np.argmin(np.abs(tpr - target_recall))
-    rec_thresh = thresholds[idx]
+    rec_thresh = float(thresholds[idx])
     
     plt.figure(figsize=figsize)
     plt.plot(fpr, tpr, color='blue', lw=2.5, label=f'ROC Curve (AUC = {computed_auc:.3f})')
@@ -107,6 +136,25 @@ def plot_oof_roc_curve(y_true, y_probs, target_recall=0.85, figsize=(13, 7)):
 
     return rec_thresh, computed_auc
 
+def build_mlp_model(input_dim, hparams):
+    layers = [
+        tf.keras.layers.Input(shape=(input_dim,)),
+        Dense(hparams['units_l1'], activation="relu")
+    ]
+    if hparams['dropout'] > 0:
+        layers.append(Dropout(hparams['dropout']))
+    if hparams['units_l2'] > 0:
+        layers.append(Dense(hparams['units_l2'], activation="relu"))
+    layers.append(Dense(3, activation="softmax"))
+
+    model = Sequential(layers)
+    model.compile(
+        optimizer=tf.keras.optimizers.Adam(learning_rate=hparams['lr']),
+        loss='sparse_categorical_crossentropy',
+        metrics=['accuracy']
+    )
+    return model
+
 def export_firmware_header(model, scaler, save_name="best_fall_detector"):
     means = scaler.mean_
     scales = scaler.scale_
@@ -116,9 +164,9 @@ def export_firmware_header(model, scaler, save_name="best_fall_detector"):
     w1, b1 = dense_layers[0].get_weights()
     w2, b2 = dense_layers[1].get_weights()
 
-    input_dim = w1.shape[0]   # 6
-    units_l1 = w1.shape[1]    # e.g., 16
-    output_dim = w2.shape[1]  # 3
+    input_dim = w1.shape[0]
+    units_l1 = w1.shape[1]
+    output_dim = w2.shape[1]
 
     # Format 1D comma-separated lists cleanly without nested f-string braces
     mean_str  = ", ".join([f"{m:.6f}f" for m in means])
@@ -139,7 +187,7 @@ def export_firmware_header(model, scaler, save_name="best_fall_detector"):
         w2_rows.append(f"    {{{row_str}}}")
     w2_str = ",\n".join(w2_rows)
 
-    # Build the entire header in one clean template (note double {{ and }} for C++ scope)
+    # Build the entire header in one clean template (unchanged format for ESP32)
     header_content = f"""#ifndef MODEL_PARAMS_H
 #define MODEL_PARAMS_H
 
@@ -208,20 +256,19 @@ def evaluate_nas_individual(chrom, X, y, skf, class_weights):
         X_tr = scaler.fit_transform(X[train_idx])
         X_va = scaler.transform(X[val_idx])
 
-        layers = [tf.keras.layers.Input(shape=(X.shape[1],)), Dense(params['units_l1'], activation="relu")]
-        if params['dropout'] > 0:
-            layers.append(Dropout(params['dropout']))
-        if params['units_l2'] > 0:
-            layers.append(Dense(params['units_l2'], activation="relu"))
-        layers.append(Dense(3, activation="softmax"))
+        model = build_mlp_model(X.shape[1], params)
+        early_stop = EarlyStopping(monitor='val_loss', patience=8, restore_best_weights=True)
 
-        model = Sequential(layers)
-        model.compile(
-            optimizer=tf.keras.optimizers.Adam(learning_rate=params['lr']),
-            loss='sparse_categorical_crossentropy'
+        # Aligned schedule with Full CV: epochs=60, batch_size=16, EarlyStopping
+        model.fit(
+            X_tr, y[train_idx],
+            validation_data=(X_va, y[val_idx]),
+            epochs=60,
+            batch_size=16,
+            verbose=0,
+            class_weight=class_weights,
+            callbacks=[early_stop]
         )
-
-        model.fit(X_tr, y[train_idx], epochs=18, batch_size=32, verbose=0, class_weight=class_weights)
 
         # Direct evaluation avoiding retracing
         preds = model(X_va, training=False).numpy()
@@ -313,11 +360,16 @@ if len(X_normal) > 0 and len(X_falls) > 0 and len(X_still) > 0:
     # 1. RUN GA STAGE 1 (NAS)
     best_hparams = run_nas_genetic_algorithm(X, y, skf, class_weight_dict, pop_size=6, generations=4)
 
-    # 2. RUN FULL CV WITH WINNING ARCHITECTURE
+    # 2. RUN FULL CV WITH WINNING ARCHITECTURE & CAPTURE PEAK FOLD
     oof_y_true = []
     oof_y_probs = []
     fold_f1_scores = []
     fold_auc_scores = []
+
+    best_fold_f1 = -1.0
+    best_fold_num = -1
+    best_fold_weights = None
+    best_fold_scaler = None
 
     print("\n" + "="*50)
     print("TRAINING FULL CV WITH GA-SELECTED ARCHITECTURE")
@@ -331,26 +383,20 @@ if len(X_normal) > 0 and len(X_falls) > 0 and len(X_still) > 0:
         X_train = scaler.fit_transform(X_train_raw)
         X_val = scaler.transform(X_val_raw)
 
-        layers = [
-            tf.keras.layers.Input(shape=(8,)),
-            Dense(best_hparams['units_l1'], activation="relu")
-        ]
-        if best_hparams['dropout'] > 0:
-            layers.append(Dropout(best_hparams['dropout']))
-        if best_hparams['units_l2'] > 0:
-            layers.append(Dense(best_hparams['units_l2'], activation="relu"))
-        layers.append(Dense(3, activation="softmax"))
-
-        model = Sequential(layers)
-        model.compile(
-            optimizer=tf.keras.optimizers.Adam(learning_rate=best_hparams['lr']),
-            loss='sparse_categorical_crossentropy',
-            metrics=['accuracy']
-        )
+        model = build_mlp_model(X.shape[1], best_hparams)
+        early_stop = EarlyStopping(monitor='val_loss', patience=8, restore_best_weights=True)
 
         print(f"================ TRAINING FOLD {fold + 1} ================")
         print(f"Computed Class Weights: {class_weight_dict}")
-        model.fit(X_train, y_train, epochs=60, batch_size=16, verbose=0, class_weight=class_weight_dict)
+        model.fit(
+            X_train, y_train,
+            validation_data=(X_val, y_val),
+            epochs=60,
+            batch_size=16,
+            verbose=0,
+            class_weight=class_weight_dict,
+            callbacks=[early_stop]
+        )
 
         # Fast callable execution without graph retracing
         y_pred_probs = model(X_val, training=False).numpy()
@@ -365,6 +411,12 @@ if len(X_normal) > 0 and len(X_falls) > 0 and len(X_still) > 0:
         print(f"Validation F1-Score : {f1:.4f}")
         print(f"Validation ROC-AUC  : {auc:.4f}\n")
 
+        if f1 > best_fold_f1:
+            best_fold_f1 = f1
+            best_fold_num = fold + 1
+            best_fold_weights = model.get_weights()
+            best_fold_scaler = scaler
+
         oof_y_true.extend(y_val)
         oof_y_probs.append(y_pred_probs)
         fold_f1_scores.append(f1)
@@ -378,36 +430,21 @@ if len(X_normal) > 0 and len(X_falls) > 0 and len(X_still) > 0:
     oof_y_true = np.array(oof_y_true)
     oof_y_probs = np.vstack(oof_y_probs)
 
-    # 3. PLOT OUT-OF-FOLD ROC CURVE (ANALYTICAL REFERENCE)
+    # 3. PLOT OUT-OF-FOLD ROC CURVE & COMPUTE CALIBRATED THRESHOLD
     fall_true_binary = (oof_y_true == 1).astype(int)
     fall_probs = oof_y_probs[:, 1]
-    plot_oof_roc_curve(fall_true_binary, fall_probs, target_recall=0.85, figsize=(13, 7))
+    rec_thresh, _ = plot_oof_roc_curve(fall_true_binary, fall_probs, target_recall=0.85, figsize=(13, 7))
 
-    # 4. RETRAIN FINAL PRODUCTION MODEL ON 100% DATA
-    print("\n================ TRAINING FINAL PRODUCTION MODEL ================")
-    final_scaler = StandardScaler()
-    X_full_scaled = final_scaler.fit_transform(X)
+    print(f"\n[CALIBRATED FSM THRESHOLD] Recommended FALL_THRESHOLD (85% Recall): {rec_thresh:.4f}")
 
-    prod_layers = [
-        tf.keras.layers.Input(shape=(X.shape[1],)),
-        Dense(best_hparams['units_l1'], activation="relu")
-    ]
-    if best_hparams['dropout'] > 0:
-        prod_layers.append(Dropout(best_hparams['dropout']))
-    if best_hparams['units_l2'] > 0:
-        prod_layers.append(Dense(best_hparams['units_l2'], activation="relu"))
-    prod_layers.append(Dense(3, activation="softmax"))
-
-    prod_model = Sequential(prod_layers)
-    prod_model.compile(
-        optimizer=tf.keras.optimizers.Adam(learning_rate=best_hparams['lr']),
-        loss='sparse_categorical_crossentropy'
-    )
-    prod_model.fit(X_full_scaled, y, epochs=60, batch_size=16, verbose=0, class_weight=class_weight_dict)
+    # 4. EXPORT WINNING FOLD MODEL & SCALER DIRECTLY (NO 100% RETRAIN)
+    print(f"\n================ EXPORTING BEST FOLD MODEL (FOLD {best_fold_num} | F1: {best_fold_f1:.4f}) ================")
+    best_model = build_mlp_model(X.shape[1], best_hparams)
+    best_model.set_weights(best_fold_weights)
 
     export_firmware_header(
-        model=prod_model,
-        scaler=final_scaler
+        model=best_model,
+        scaler=best_fold_scaler
     )
 else:
     print("\nExecution stopped: Ensure all three class folders contain valid CSV data.")

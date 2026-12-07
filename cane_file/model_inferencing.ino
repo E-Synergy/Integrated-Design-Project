@@ -38,10 +38,10 @@ ModelOutput predict_fall(const float raw_features[8]) {
         sum_exp += exp_logits[k];
     }
 
-    LOG_PRINTF(
-        "LOGITS -> L0 (Normal): %.2f | L1 (Fall): %.2f | L2 (Still): %.2f\n",
-        logits[0], logits[1], logits[2]
-    );
+    // LOG_PRINTF(
+    //     "LOGITS -> L0 (Normal): %.2f | L1 (Fall): %.2f | L2 (Still): %.2f\n",
+    //     logits[0], logits[1], logits[2]
+    // );
 
     ModelOutput out;
     out.p_normal = exp_logits[0] / sum_exp;
