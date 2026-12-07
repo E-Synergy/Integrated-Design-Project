@@ -20,5 +20,5 @@ void initHardware() {
     mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
 
     LOG_PRINTLN("MPU6050 Initialized at 50Hz.");
-    LOG_PRINTLN("Filling circular buffer (100 samples required)...");
+    LOG_PRINTLN("Filling circular buffer (60 samples required)...");
 }

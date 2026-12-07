@@ -97,7 +97,7 @@ void loop() {
     }
 
     // 3. Extract features and run neural network inference (every 400 ms)
-    float features[8];
+    float features[6];
     extractFeatures(features);
     ModelOutput preds = predict_fall(features);
 

@@ -76,14 +76,13 @@ bool sampleAndBufferIMU() {
     return true;
 }
 
-void extractFeatures(float features_out[8]) {
+void extractFeatures(float features_out[6]) {
     float max_acc = -1e9f;
     float min_acc = 1e9f;
     float sum_acc = 0.0f;
     float max_jerk = -1e9f;
     float max_ay = -1e9f;
     float min_ay = 1e9f;
-    float max_force = -1e9f;
 
     for (int i = 0; i < WINDOW_SAMPLES; i++) {
         int idx = (bufferHead + i) % WINDOW_SAMPLES;
@@ -99,7 +98,6 @@ void extractFeatures(float features_out[8]) {
         if (jerk > max_jerk) max_jerk = jerk;
         if (ay > max_ay) max_ay = ay;
         if (ay < min_ay) min_ay = ay;
-        if (f > max_force) max_force = f;
     }
 
     float mean_acc = sum_acc / WINDOW_SAMPLES;
@@ -111,25 +109,24 @@ void extractFeatures(float features_out[8]) {
     }
     float std_acc = sqrtf(var_acc / (WINDOW_SAMPLES - 1));
 
-    // Tail end 25 samples (~500ms) for stillness_std & tail_mean_force
+    // Tail end 15 samples (~500ms) for stillness_std & tail_mean_force
     float sum_tail = 0.0f;
-    float sum_tail_force = 0.0f;
-    for (int i = WINDOW_SAMPLES - 25; i < WINDOW_SAMPLES; i++) {
+    for (int i = WINDOW_SAMPLES - 15; i < WINDOW_SAMPLES; i++) {
         int idx = (bufferHead + i) % WINDOW_SAMPLES;
         sum_tail += ringBuffer[idx].acc_mag;
         sum_tail_force += ringBuffer[idx].force;
     }
-    float mean_tail = sum_tail / 25.0f;
+    float mean_tail = sum_tail / 15.0f;
     float var_tail = 0.0f;
-    for (int i = WINDOW_SAMPLES - 25; i < WINDOW_SAMPLES; i++) {
+    for (int i = WINDOW_SAMPLES - 15; i < WINDOW_SAMPLES; i++) {
         int idx = (bufferHead + i) % WINDOW_SAMPLES;
         float diff = ringBuffer[idx].acc_mag - mean_tail;
         var_tail += diff * diff;
     }
-    float stillness_std = sqrtf(var_tail / 24.0f);
+    float stillness_std = sqrtf(var_tail / 14.0f);
     float max_y_tilt = max_ay - min_ay;
 
-    float tail_mean_force = sum_tail_force / 25.0f;
+    float tail_mean_force = sum_tail_force / 15.0f;
     float force_drop = max_force - tail_mean_force;
 
     features_out[0] = max_acc;
@@ -138,12 +135,10 @@ void extractFeatures(float features_out[8]) {
     features_out[3] = max_jerk;
     features_out[4] = stillness_std;
     features_out[5] = max_y_tilt;
-    features_out[6] = tail_mean_force;
-    features_out[7] = force_drop;
 
     LOG_PRINTF(
-        "EXTRACTED -> max_acc: %.2f, min_acc: %.2f, std_acc: %.2f, jerk: %.2f, still_std: %.2f, y_tilt: %.2f, tail_f: %.2f, f_drop: %.2f\n",
+        "EXTRACTED -> max_acc: %.2f, min_acc: %.2f, std_acc: %.2f, jerk: %.2f, still_std: %.2f, y_tilt: %.2f\n",
         features_out[0], features_out[1], features_out[2], features_out[3],
-        features_out[4], features_out[5], features_out[6], features_out[7]
+        features_out[4], features_out[5]
     );
 }

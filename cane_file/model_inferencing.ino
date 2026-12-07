@@ -2,7 +2,7 @@
 // NATIVE C++ FORWARD PASS (NO TFLM DEPENDENCIES)
 // =====================================================================
 
-ModelOutput predict_fall(const float raw_features[8]) {
+ModelOutput predict_fall(const float raw_features[6]) {
     // 1. Z-Score Standardization
     float x_scaled[INPUT_DIM];
     for (int i = 0; i < INPUT_DIM; i++) {
