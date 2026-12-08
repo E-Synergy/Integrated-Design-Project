@@ -8,6 +8,8 @@ void initHardware() {
     // while (!Serial) delay(10);
 
     pinMode(RESET_BUTTON_PIN, INPUT_PULLUP);
+    pinMode(ALARM_PIN, OUTPUT);
+    digitalWrite(ALARM_PIN, LOW);
 
     Wire.begin(I2C_SDA, I2C_SCL);
     if (!mpu.begin()) {
@@ -20,5 +22,5 @@ void initHardware() {
     mpu.setFilterBandwidth(MPU6050_BAND_21_HZ);
 
     LOG_PRINTLN("MPU6050 Initialized at 50Hz.");
-    LOG_PRINTLN("Filling circular buffer (100 samples required)...");
+    LOG_PRINTLN("Filling circular buffer (some samples required)...");
 }

@@ -23,6 +23,7 @@ bool readPhysicalResetButton() {
 
 void triggerNotificationsfromAlarm() {
     LOG_PRINTLN("\n>>> [ALARM ACTIVE] Emergency Fall Triggered! <<<\n");
+    alarmActive = true;
     // Place future BLE notification, MQTT payload, or buzzer pin logic here
 }
 
@@ -42,6 +43,7 @@ void handleResetInputs() {
 
     if (currentState == STATE_ALARM &&
         (physicalResetPressed || remoteResetRequested)) {
+        alarmActive = false;
         alarmActionTriggered = false;
         clearFallConfirmation();
         currentState = STATE_WALKING_MONITOR;

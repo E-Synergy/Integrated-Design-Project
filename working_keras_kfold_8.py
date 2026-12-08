@@ -162,7 +162,7 @@ def export_firmware_header(model, scaler, save_name="best_fall_detector"):
     # Extract learned weights and biases from the trained Keras model
     dense_layers = [l for l in model.layers if isinstance(l, tf.keras.layers.Dense)]
     w1, b1 = dense_layers[0].get_weights()
-    w2, b2 = dense_layers[1].get_weights()
+    w2, b2 = dense_layers[-1].get_weights()
 
     input_dim = w1.shape[0]
     units_l1 = w1.shape[1]

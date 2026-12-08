@@ -1,7 +1,7 @@
 #include <Wire.h>
 #include <Adafruit_MPU6050.h>
 #include <Adafruit_Sensor.h>
-#include "model_params.h"
+#include "model_params_8.h"
 #include <math.h>
 
 Adafruit_MPU6050 mpu;
@@ -10,6 +10,7 @@ Adafruit_MPU6050 mpu;
 const int I2C_SDA = 1;
 const int I2C_SCL = 2;
 const int FSR_PIN = 6;
+const int ALARM_PIN = 4;
 
 // --- TIMING & BUFFER CONSTANTS ---
 const long BAUD_RATE = 115200;
@@ -66,6 +67,7 @@ bool previousStillConfidence = false;
 // Alarm and button handling
 const int RESET_BUTTON_PIN = 25; // Button between GPIO25 and GND
 bool alarmActionTriggered = false;
+extern volatile bool alarmActive;
 
 bool lastButtonReading = HIGH;
 bool stableButtonState = HIGH;
@@ -90,6 +92,7 @@ void setup() {
 void loop() {
     // 1. Handle alarm reset inputs
     handleResetInputs();
+    digitalWrite(ALARM_PIN, alarmActive ? HIGH : LOW);
 
     // 2. Sample IMU at 50 Hz; exit early until a 20-sample stride completes
     if (!sampleAndBufferIMU()) {
