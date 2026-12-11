@@ -1,10 +1,7 @@
 #include <WiFi.h>
 #include <HTTPClient.h>
 
-unsigned long lastTelegramPoll = 0;
-const unsigned long POLL_INTERVAL = 10000; // Poll Telegram every 10 seconds
-
-bool firebasePut(String path, String jsonValue) {
+bool firebasePut(String path, int jsonValue) {
   WiFiClientSecure fbClient;
   fbClient.setInsecure();
   HTTPClient http;
@@ -13,7 +10,7 @@ bool firebasePut(String path, String jsonValue) {
   http.begin(fbClient, url);
   http.addHeader("Content-Type", "application/json");
 
-  int httpCode = http.PUT(jsonValue);
+  int httpCode = http.PUT(String(jsonValue));
   http.end();
 
   Serial.println("Firebase PUT " + path + " -> HTTP " + String(httpCode));
@@ -22,7 +19,7 @@ bool firebasePut(String path, String jsonValue) {
 }
 
 bool triggerPhoneGPS() {
-  return firebasePut("/request_gps_handshake", "1");
+  return firebasePut("/request_gps_handshake", 1);
 }
 
 bool isAuthorizedUser(const String& chat_id) {
@@ -52,15 +49,20 @@ void handleNewMessages(int numNewMessages) {
     LOG_PRINTLN("Authorized Telegram command from " + chat_id + ": " + text);
 
     if (text == "off alarm") {
-      digitalWrite(ALARM_PIN, LOW);
-      firebasePut("/alarm_state", "0"); // Optional: keep Firebase status synced
+      remoteResetPending = true;
       bot.sendMessage(chat_id, "Alarm turned OFF.", "");
+      firebasePut("/alarm_state", 0); // Optional: keep Firebase status synced
     } 
+
     else if (text == "on alarm") {
-      digitalWrite(ALARM_PIN, HIGH);
-      firebasePut("/alarm_state", "1");
+      alarmActive = true;
+      alarmActionTriggered = true;
+      currentState = STATE_ALARM;
+      triggerAlarm();
       bot.sendMessage(chat_id, "Alarm turned ON.", "");
+      firebasePut("/alarm_state", 1);
     } 
+
     else if (text == "gps" || text == "/gps") {
       bot.sendMessage(chat_id, "Requesting GPS from phone...", "");
       triggerPhoneGPS(); // Phone app will post the Google Maps link directly to Telegram

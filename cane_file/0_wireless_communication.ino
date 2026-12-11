@@ -13,7 +13,7 @@ volatile bool remoteResetPending = false;
 volatile bool alarmActive = false;
 
 const String FIREBASE_HOST = "https://project-name-62403-default-rtdb.asia-southeast1.firebasedatabase.app";
-const String BUCKET = "/gps_tracker";
+const String BUCKET = "/Gps_tracker";
 
 #define BOT_TOKEN "9043927886:AAFHXr3Fd8uL4-9JgcHYj6IcmWENev9soUo"
 const String ALLOWED_CHAT_IDS[] = {"9168491392"};
@@ -40,9 +40,14 @@ void recvMsg(uint8_t *data, size_t len) {
     if (msg.equalsIgnoreCase("RESET")) {
         remoteResetPending = true;
         WebSerial.println("[CMD] Remote alarm reset requested.");
-    } else {
-        WebSerial.printf("[CMD] Unknown command: '%s' (Type 'RESET' to clear alarm)\n", msg.c_str());
     }
+
+    if (msg.equalsIgnoreCase("GPS")) {
+        triggerPhoneGPS();
+        WebSerial.println("[CMD] GPS sending requested.");
+    }
+
+    
 }
 
 // Background task pinned to Core 0

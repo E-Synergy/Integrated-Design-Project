@@ -9,7 +9,7 @@ void initHardware() {
 
     pinMode(RESET_BUTTON_PIN, INPUT_PULLUP);
     pinMode(ALARM_PIN, OUTPUT);
-    digitalWrite(ALARM_PIN, LOW);
+    digitalWrite(ALARM_PIN, HIGH);
 
     Wire.begin(I2C_SDA, I2C_SCL);
     if (!mpu.begin()) {

@@ -1,7 +1,7 @@
 #include <Wire.h>
 #include <Adafruit_MPU6050.h>
 #include <Adafruit_Sensor.h>
-#include "model_params_8.h"
+#include "model_params_6.h"
 #include <math.h>
 
 Adafruit_MPU6050 mpu;
@@ -44,7 +44,7 @@ enum CaneState {
     STATE_ALARM
 };
 
-CaneState currentState = STATE_WALKING_MONITOR;
+volatile CaneState currentState = STATE_WALKING_MONITOR;
 
 int leakyBucket = 0;
 const int BUCKET_CAPACITY = 100;
@@ -65,8 +65,8 @@ unsigned long lastStillnessUpdate = 0;
 bool previousStillConfidence = false;
 
 // Alarm and button handling
-const int RESET_BUTTON_PIN = 25; // Button between GPIO25 and GND
-bool alarmActionTriggered = false;
+const int RESET_BUTTON_PIN = 0; // Button between GPIO25 and GND
+volatile bool alarmActionTriggered = false;
 extern volatile bool alarmActive;
 
 bool lastButtonReading = HIGH;
@@ -92,14 +92,14 @@ void setup() {
 void loop() {
     // 1. Handle alarm reset inputs
     handleResetInputs();
-    digitalWrite(ALARM_PIN, alarmActive ? HIGH : LOW);
+    digitalWrite(ALARM_PIN, alarmActive ? LOW : HIGH);
 
-    // 2. Sample IMU at 50 Hz; exit early until a 20-sample stride completes
+    // 2. Sample IMU at 50 Hz; exit early until a 10-sample stride completes
     if (!sampleAndBufferIMU()) {
         return;
     }
 
-    // 3. Extract features and run neural network inference (every 400 ms)
+    // 3. Extract features and run neural network inference (every 200 ms)
     float features[6];
     extractFeatures(features);
     ModelOutput preds = predict_fall(features);

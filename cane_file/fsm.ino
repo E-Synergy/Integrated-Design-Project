@@ -137,8 +137,8 @@ void runFallFSM(const ModelOutput& preds) {
         // ----------------------------------------------
         case STATE_ALARM:
             if (!alarmActionTriggered) {
-                alarmActionTriggered = true;
-                triggerNotificationsfromAlarm();
+                triggerAlarm();
+                triggerPhoneGPS();
             }
             break;
     }

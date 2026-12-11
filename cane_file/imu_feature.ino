@@ -53,7 +53,7 @@ bool sampleAndBufferIMU() {
 
     bufferHead = (bufferHead + 1) % WINDOW_SAMPLES;
 
-    // Wait until the first complete 2-second window exists
+    // Wait until the first complete 40s 0.8s-second window exists
     if (totalSamplesCollected < WINDOW_SAMPLES) {
         totalSamplesCollected++;
 
@@ -110,7 +110,7 @@ void extractFeatures(float features_out[6]) {
     }
     float std_acc = sqrtf(var_acc / (WINDOW_SAMPLES - 1));
 
-    // Tail end 25 samples (~500ms) for stillness_std & tail_mean_force
+    // Tail end 15 samples (~300ms at 50Hz) for stillness_std & tail_mean_force
     float sum_tail = 0.0f;
     for (int i = WINDOW_SAMPLES - 15; i < WINDOW_SAMPLES; i++) {
         int idx = (bufferHead + i) % WINDOW_SAMPLES;
@@ -133,9 +133,9 @@ void extractFeatures(float features_out[6]) {
     features_out[4] = stillness_std;
     features_out[5] = max_y_tilt;
 
-    LOG_PRINTF(
-        "EXTRACTED -> max_acc: %.2f, min_acc: %.2f, std_acc: %.2f, jerk: %.2f, still_std: %.2f, y_tilt: %.2f\n",
-        features_out[0], features_out[1], features_out[2], features_out[3],
-        features_out[4], features_out[5]
-    );
+    // LOG_PRINTF(
+    //     "EXTRACTED -> max_acc: %.2f, min_acc: %.2f, std_acc: %.2f, jerk: %.2f, still_std: %.2f, y_tilt: %.2f\n",
+    //     features_out[0], features_out[1], features_out[2], features_out[3],
+    //     features_out[4], features_out[5]
+    // );
 }
